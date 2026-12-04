@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+dist
+data
+.env
+.env.*
+.secrets
+layero.json
+test-results
+playwright-report
+tests
+*.log
