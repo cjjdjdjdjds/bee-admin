@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { config } from "./runtime.js";
+import { databaseFetch } from "./database-fetch.js";
 
 export const demo = config.demo;
 const databaseUrl = demo
@@ -14,7 +15,9 @@ const { createClient } = await import(
 );
 export const db = createClient({
   url: databaseUrl,
-  ...(localDatabase ? {} : { authToken: config.databaseAuthToken }),
+  ...(localDatabase
+    ? {}
+    : { authToken: config.databaseAuthToken, fetch: databaseFetch }),
 });
 export const OWNER = "kalashnikov3002";
 export const PERMISSIONS = [

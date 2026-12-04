@@ -3,10 +3,13 @@
 // printing provider error payloads, connection strings or credentials.
 // Local development uses npm run server; this entrypoint is always production.
 process.env.NODE_ENV = "production";
+console.log(
+  `[startup] BEE startup v3; Node ${process.versions.node}. Loading HTTP service.`,
+);
 
 const startupTimeout = setTimeout(() => {
   console.error(
-    "[startup] STARTUP_TIMEOUT: backend initialization exceeded 60 seconds. Check database connectivity, permissions and migration logs. No requests have been accepted.",
+    "[startup] STARTUP_TIMEOUT: HTTP listener did not start within 60 seconds. Check runtime dependencies and the assigned port. Database initialization runs separately after HTTP startup.",
   );
   process.exit(1);
 }, 60_000);

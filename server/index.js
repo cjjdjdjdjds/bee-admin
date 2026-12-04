@@ -1,4 +1,5 @@
 import { config } from "./runtime.js";
+import { createInitialization } from "./initialization.js";
 import express from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
@@ -32,10 +33,15 @@ import {
 } from "./auth.js";
 
 console.log(
-  "[startup] Configuration accepted. Applying database migrations...",
+  "[startup] Configuration accepted. Starting HTTP before database migrations.",
 );
-await migrate();
-console.log("[startup] Database ready. Starting HTTP server...");
+const initialization = createInitialization({
+  initialize: migrate,
+  onReady: () =>
+    console.log(
+      `BEE Admin API on port ${config.port} (${demo ? "DEMO — isolated local database, VK disabled" : "LIVE — LibSQL + VK"})`,
+    ),
+});
 const app = express();
 if (config.proxyHops) app.set("trust proxy", config.proxyHops);
 app.disable("x-powered-by");
@@ -60,6 +66,37 @@ app.use(
     frameguard: false,
   }),
 );
+// Liveness does not imply database readiness. These endpoints deliberately run
+// before cookie authentication, which can itself need a database query.
+app.get("/api/live", (_req, res) =>
+  res
+    .set("Cache-Control", "no-store")
+    .json({ ok: true, ready: initialization.ready }),
+);
+app.get("/api/health", (_req, res) => {
+  const state = initialization.snapshot();
+  res
+    .set("Cache-Control", "no-store")
+    .status(initialization.ready ? 200 : 503)
+    .json({
+      ok: initialization.ready,
+      demo,
+      ...state,
+    });
+});
+app.use("/api", (_req, res, next) => {
+  if (initialization.ready) return next();
+  res
+    .set("Cache-Control", "no-store")
+    .set("Retry-After", "5")
+    .status(503)
+    .json({
+      error:
+        "База данных пока недоступна. Инициализация будет повторена автоматически.",
+      code: "DATABASE_NOT_READY",
+      status: initialization.snapshot().status,
+    });
+});
 app.use(express.json({ limit: "128kb" }));
 app.use(cookieParser());
 // JSON-only mutations + same-site cookies + Origin/Host checks protect cookie-authenticated endpoints.
@@ -122,7 +159,6 @@ const usernameSchema = z
   .refine(validUsername, "Некорректный username ВК");
 const notFound = (res) => res.status(404).json({ error: "Запись не найдена" });
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, demo }));
 app.get("/api/auth/me", (req, res) =>
   res.json({ user: req.user ? publicUser(req.user) : null, demo }),
 );
@@ -834,17 +870,19 @@ if (process.env.NODE_ENV === "production") {
     app.get("/{*path}", (_req, res) => res.sendFile(frontendIndex));
     console.log("[startup] Frontend mode: local dist.");
   } else {
-    // Layero fullstack uploads dist to S3. A container readiness probe at /
+    // Layero fullstack uploads dist to S3. A container liveness probe at /
     // must still succeed; missing frontend files do not mean a broken API.
     app.get("/", (_req, res) =>
       res.set("Cache-Control", "no-store").json({
         ok: true,
         service: "bee-admin-api",
         frontend: "external",
+        ready: initialization.ready,
+        status: initialization.snapshot().status,
       }),
     );
     console.log(
-      "[startup] Frontend mode: external/edge. Backend root readiness enabled.",
+      "[startup] Frontend mode: external/edge. Backend root liveness enabled.",
     );
   }
 }
@@ -866,9 +904,11 @@ app.use((err, _req, res, _next) => {
 await new Promise((resolve, reject) => {
   const server = app.listen(config.port, "0.0.0.0", () => {
     console.log(
-      `BEE Admin API on port ${config.port} (${demo ? "DEMO — isolated local database, VK disabled" : "LIVE — LibSQL + VK"})`,
+      `[startup] HTTP listening on 0.0.0.0:${config.port}. Database readiness: /api/health; liveness: /api/live.`,
     );
     resolve();
   });
   server.once("error", reject);
 });
+// Do not await remote migrations before publishing the HTTP listener.
+void initialization.start();
