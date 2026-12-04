@@ -6,12 +6,12 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "server": "node --watch server/index.js",
-    "start": "NODE_ENV=production node server/index.js",
+    "start": "node server.js",
     "build": "vite build",
     "test": "node --test tests/*.test.js",
     "test:e2e": "playwright test",
-    "format": "prettier --write src server tests *.js package.json index.html README.md",
-    "format:check": "prettier --check src server tests *.js package.json index.html README.md"
+    "format": "prettier --write src server tests *.js package.json index.html *.md",
+    "format:check": "prettier --check src server tests *.js package.json index.html *.md"
   },
   "dependencies": {
     "@libsql/client": "^0.15.15",
@@ -30,5 +30,8 @@
     "@vitejs/plugin-react": "^4.4.1",
     "prettier": "^3.10.2",
     "vite": "^6.2.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

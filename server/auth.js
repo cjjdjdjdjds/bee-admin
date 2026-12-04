@@ -6,6 +6,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { db, query, one, demo, OWNER, PERMISSIONS } from "./db.js";
+import { config } from "./runtime.js";
 
 export const hash = (value) => createHash("sha256").update(value).digest("hex");
 export const normalizeUsername = (value) =>
@@ -81,12 +82,12 @@ export async function session(res, username) {
   });
 }
 export async function vk(method, params) {
-  if (!process.env.VK_TOKEN) throw new Error("VK_TOKEN is not configured");
+  if (!config.vkToken) throw new Error("VK_TOKEN is not configured");
   const response = await fetch(`https://api.vk.com/method/${method}`, {
     method: "POST",
     body: new URLSearchParams({
       ...params,
-      access_token: process.env.VK_TOKEN,
+      access_token: config.vkToken,
       v: "5.199",
     }),
     signal: AbortSignal.timeout(12000),

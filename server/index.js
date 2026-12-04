@@ -1,10 +1,11 @@
-import "dotenv/config";
+import { config } from "./runtime.js";
 import express from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { existsSync } from "node:fs";
 import { z } from "zod";
 import {
   db,
@@ -30,12 +31,13 @@ import {
   hash,
 } from "./auth.js";
 
+console.log(
+  "[startup] Configuration accepted. Applying database migrations...",
+);
 await migrate();
+console.log("[startup] Database ready. Starting HTTP server...");
 const app = express();
-const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
-if (!Number.isInteger(proxyHops) || proxyHops < 0 || proxyHops > 5)
-  throw new Error("TRUST_PROXY_HOPS must be an integer from 0 to 5.");
-if (proxyHops) app.set("trust proxy", proxyHops);
+if (config.proxyHops) app.set("trust proxy", config.proxyHops);
 app.disable("x-powered-by");
 app.use(
   helmet({
@@ -825,8 +827,26 @@ app.use("/api", (_req, res) =>
   res.status(404).json({ error: "Метод не найден" }),
 );
 if (process.env.NODE_ENV === "production") {
-  app.use(express.static(resolve("dist")));
-  app.get("/{*path}", (_req, res) => res.sendFile(resolve("dist/index.html")));
+  const frontendIndex = resolve("dist/index.html");
+  if (existsSync(frontendIndex)) {
+    // Standalone Node/Docker: Express serves the built frontend too.
+    app.use(express.static(resolve("dist")));
+    app.get("/{*path}", (_req, res) => res.sendFile(frontendIndex));
+    console.log("[startup] Frontend mode: local dist.");
+  } else {
+    // Layero fullstack uploads dist to S3. A container readiness probe at /
+    // must still succeed; missing frontend files do not mean a broken API.
+    app.get("/", (_req, res) =>
+      res.set("Cache-Control", "no-store").json({
+        ok: true,
+        service: "bee-admin-api",
+        frontend: "external",
+      }),
+    );
+    console.log(
+      "[startup] Frontend mode: external/edge. Backend root readiness enabled.",
+    );
+  }
 }
 app.use((err, _req, res, _next) => {
   if (err instanceof z.ZodError)
@@ -843,9 +863,12 @@ app.use((err, _req, res, _next) => {
     .status(500)
     .json({ error: "Не удалось выполнить запрос. Попробуйте ещё раз." });
 });
-const port = Number(process.env.PORT || 3001);
-app.listen(port, "0.0.0.0", () =>
-  console.log(
-    `BEE Admin API on port ${port} (${demo ? "DEMO — isolated local database, VK disabled" : "LIVE — LibSQL + VK"})`,
-  ),
-);
+await new Promise((resolve, reject) => {
+  const server = app.listen(config.port, "0.0.0.0", () => {
+    console.log(
+      `BEE Admin API on port ${config.port} (${demo ? "DEMO — isolated local database, VK disabled" : "LIVE — LibSQL + VK"})`,
+    );
+    resolve();
+  });
+  server.once("error", reject);
+});

@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
 import { createHash, randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+
+mkdirSync("data", { recursive: true });
 
 test("production refuses public demo bypass", async () => {
-  const child = spawn(process.execPath, ["server/index.js"], {
+  const child = spawn(process.execPath, ["server.js"], {
     env: { ...process.env, NODE_ENV: "production", DEMO_MODE: "true" },
     stdio: "pipe",
   });
@@ -20,9 +23,12 @@ test("production refuses public demo bypass", async () => {
 });
 
 test("production uses configured DB, seeds no demo content and issues Secure cookies", async () => {
-  const file = `data/production-test-${randomUUID()}.db`;
+  const file = resolve(`data/production-test-${randomUUID()}.db`);
+  const runtimeDirectory = resolve(mkdtempSync("data/runtime-test-"));
   const client = createClient({ url: `file:${file}` });
-  const child = spawn(process.execPath, ["server/index.js"], {
+  // Layero fullstack serves dist from S3. The backend may not contain dist at all.
+  const child = spawn(process.execPath, [resolve("server.js")], {
+    cwd: runtimeDirectory,
     env: {
       ...process.env,
       NODE_ENV: "production",
@@ -48,6 +54,13 @@ test("production uses configured DB, seeds no demo content and issues Secure coo
       r.json(),
     );
     assert.equal(health.demo, false);
+    const rootProbe = await fetch("http://127.0.0.1:3202/");
+    assert.equal(
+      rootProbe.status,
+      200,
+      "backend readiness must not depend on the frontend dist directory",
+    );
+    assert.equal((await rootProbe.json()).service, "bee-admin-api");
     const bypass = await fetch("http://127.0.0.1:3202/api/auth/demo", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -87,6 +100,7 @@ test("production uses configured DB, seeds no demo content and issues Secure coo
       await ended;
     }
     client.close();
+    rmSync(runtimeDirectory, { recursive: true, force: true });
     for (const suffix of ["", "-shm", "-wal"])
       rmSync(file + suffix, { force: true });
   }
