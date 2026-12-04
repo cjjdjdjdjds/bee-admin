@@ -38,7 +38,6 @@ test("new config names override aliases and values are trimmed", () => {
 
 test("configuration errors are explicit and never include credentials", () => {
   for (const env of [
-    { ...runtime, DEMO_MODE: "true" },
     { ...runtime, DEMO_MODE: "enabled" },
     { ...runtime, DATABASE_URL: "" },
     { ...runtime, DATABASE_AUTH_TOKEN: "" },
@@ -67,8 +66,7 @@ test("local demo remains explicit and cannot bypass production protection", () =
     readConfig({ DEMO_MODE: "true", NODE_ENV: "development" }).demo,
     true,
   );
-  assert.throws(
-    () => readConfig({ DEMO_MODE: "true", NODE_ENV: "production" }),
-    /DEMO_MODE must be disabled/,
-  );
+  const production = readConfig({ ...runtime, DEMO_MODE: "true" });
+  assert.equal(production.demo, false);
+  assert.equal(production.productionDemoIgnored, true);
 });

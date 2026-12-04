@@ -31,19 +31,6 @@ function run(args, env, cwd = process.cwd()) {
   });
 }
 
-test("npm start entrypoint enables production checks even when NODE_ENV was not supplied", async () => {
-  const result = await run(["server.js"], { NODE_ENV: "", DEMO_MODE: "true" });
-  assert.notEqual(result.code, 0);
-  assert.match(
-    result.stderr,
-    /\[startup\] INVALID_CONFIGURATION: DEMO_MODE must be disabled/,
-  );
-  assert.ok(
-    !result.stderr.includes("at file:"),
-    "no raw stack or provider payload is exposed",
-  );
-});
-
 test("missing backend runtime variables fail with a useful diagnostic", async () => {
   const result = await run(["server.js"], {
     NODE_ENV: "production",

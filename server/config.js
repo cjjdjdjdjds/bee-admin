@@ -12,12 +12,11 @@ export function readConfig(env) {
   if (!["true", "false"].includes(demoValue)) {
     throw new ConfigurationError("DEMO_MODE must be true or false.");
   }
-  const demo = demoValue === "true";
-  if (demo && env.NODE_ENV === "production") {
-    throw new ConfigurationError(
-      "DEMO_MODE must be disabled in production. Set DEMO_MODE=false in the hosting runtime environment.",
-    );
-  }
+  // Never expose demo authentication in production, even if the host retained
+  // the old demo flag. Force LIVE mode instead of crashing on that flag alone.
+  const productionDemoIgnored =
+    demoValue === "true" && env.NODE_ENV === "production";
+  const demo = demoValue === "true" && !productionDemoIgnored;
 
   // Accept both the panel names and the original layero.json.env names.
   // Explicit new names take precedence; an empty value falls back to the legacy alias.
@@ -56,6 +55,7 @@ export function readConfig(env) {
   }
   return {
     demo,
+    productionDemoIgnored,
     databaseUrl,
     databaseAuthToken,
     vkToken,

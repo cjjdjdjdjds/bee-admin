@@ -8,21 +8,7 @@ import { resolve } from "node:path";
 
 mkdirSync("data", { recursive: true });
 
-test("production refuses public demo bypass", async () => {
-  const child = spawn(process.execPath, ["server.js"], {
-    env: { ...process.env, NODE_ENV: "production", DEMO_MODE: "true" },
-    stdio: "pipe",
-  });
-  let stderr = "";
-  child.stderr.on("data", (data) => {
-    stderr += data;
-  });
-  const code = await new Promise((resolve) => child.on("exit", resolve));
-  assert.notEqual(code, 0);
-  assert.match(stderr, /DEMO_MODE must be disabled in production/);
-});
-
-test("production uses configured DB, seeds no demo content and issues Secure cookies", async () => {
+test("production ignores a stale demo flag, uses live DB, disables demo login and issues Secure cookies", async () => {
   const file = resolve(`data/production-test-${randomUUID()}.db`);
   const runtimeDirectory = resolve(mkdtempSync("data/runtime-test-"));
   const client = createClient({ url: `file:${file}` });
@@ -32,7 +18,7 @@ test("production uses configured DB, seeds no demo content and issues Secure coo
     env: {
       ...process.env,
       NODE_ENV: "production",
-      DEMO_MODE: "false",
+      DEMO_MODE: "true",
       DATABASE_URL: `file:${file}`,
       DATABASE_AUTH_TOKEN: "",
       VK_TOKEN: "test-only",
