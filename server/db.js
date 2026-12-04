@@ -1,22 +1,21 @@
-import "dotenv/config";
-import { createClient } from "@libsql/client";
 import { mkdirSync } from "node:fs";
+import { config } from "./runtime.js";
 
-export const demo = process.env.DEMO_MODE === "true";
-if (demo && process.env.NODE_ENV === "production")
-  throw new Error("DEMO_MODE must be disabled in production.");
-if (!demo && !process.env.DATABASE_URL)
-  throw new Error("DATABASE_URL is required.");
-if (!demo && !process.env.VK_TOKEN) throw new Error("VK_TOKEN is required.");
-mkdirSync("data", { recursive: true });
-export const db = createClient(
-  demo
-    ? { url: `file:${process.env.DEMO_DB_PATH || "data/demo.db"}` }
-    : {
-        url: process.env.DATABASE_URL,
-        authToken: process.env.DATABASE_AUTH_TOKEN,
-      },
+export const demo = config.demo;
+const databaseUrl = demo
+  ? `file:${process.env.DEMO_DB_PATH || "data/demo.db"}`
+  : config.databaseUrl;
+const localDatabase = databaseUrl.startsWith("file:");
+// Remote deployments need neither a writable app directory nor native SQLite
+// bindings. Load the native Node driver only for an explicitly local database.
+if (localDatabase) mkdirSync("data", { recursive: true });
+const { createClient } = await import(
+  localDatabase ? "@libsql/client" : "@libsql/client/web"
 );
+export const db = createClient({
+  url: databaseUrl,
+  ...(localDatabase ? {} : { authToken: config.databaseAuthToken }),
+});
 export const OWNER = "kalashnikov3002";
 export const PERMISSIONS = [
   "forum.read",

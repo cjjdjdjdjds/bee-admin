@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
 import { randomUUID, createHash } from "node:crypto";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
+
+mkdirSync("data", { recursive: true });
 
 const file = `data/test-${randomUUID()}.db`;
 const port = 3199;
